@@ -1,0 +1,488 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and last active workshop preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "activeWorkshopId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeWorkshopId", "createdAt", "updatedAt"]
+    },
+    "Workshop": {
+      "title": "Workshop",
+      "description": "Root tailoring and stitching workshop entity.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currencySymbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "lastBackupIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "currencySymbol", "ownerUid", "ownerEmail", "inviteCode", "lastBackupIso", "createdAt", "updatedAt"]
+    },
+    "WorkshopInvite": {
+      "title": "WorkshopInvite",
+      "description": "Email-bound invite record mapping a Supervisor or Worker to a workshop and role.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUPERVISOR", "WORKER"]
+        },
+        "linkedWorkerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workshopId", "workshopName", "ownerUid", "email", "displayName", "role", "linkedWorkerId", "active", "createdAt", "updatedAt"]
+    },
+    "WorkshopMember": {
+      "title": "WorkshopMember",
+      "description": "Authoritative RBAC membership record for a user inside a workshop.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["OWNER", "SUPERVISOR", "WORKER"]
+        },
+        "linkedWorkerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "workshopId", "email", "displayName", "role", "linkedWorkerId", "inviteId", "active", "createdAt", "updatedAt"]
+    },
+    "WorkerProfile": {
+      "title": "WorkerProfile",
+      "description": "Stitching job worker profile in the workshop roster.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "skillCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workshopId", "name", "phone", "skillCategory", "email", "active", "createdAt", "updatedAt"]
+    },
+    "GarmentRate": {
+      "title": "GarmentRate",
+      "description": "Piece-rate definition for a garment style or stitching operation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "garmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "operationLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ratePerPiece": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workshopId", "garmentName", "operationLabel", "ratePerPiece", "active", "createdAt", "updatedAt"]
+    },
+    "ProductionEntry": {
+      "title": "ProductionEntry",
+      "description": "Daily piece-rate stitching output entry for a worker.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "garmentRateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "garmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "piecesCount": {
+          "type": "integer"
+        },
+        "unitRate": {
+          "type": "number"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "batchNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "workDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "loggedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loggedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workshopId", "workerId", "workerName", "garmentRateId", "garmentName", "piecesCount", "unitRate", "totalAmount", "batchNote", "workDate", "loggedByUid", "loggedByName", "createdAt", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Worker advance, deduction, or wage payout record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workshopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "enum": ["ADVANCE", "DEDUCTION", "PAYOUT"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "UPI", "BANK"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "transactionDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 16,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "recordedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workshopId", "workerId", "workerName", "type", "amount", "paymentMethod", "note", "transactionDate", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and active workshop preference."
+    },
+    "/workshopInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkshopInvite" },
+      "description": "Email-bound workshop role invitations for Supervisors and Workers."
+    },
+    "/workshops/{workshopId}": {
+      "schema": { "$ref": "#/entities/Workshop" },
+      "description": "Master workshop record."
+    },
+    "/workshops/{workshopId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkshopMember" },
+      "description": "RBAC membership records inside a workshop."
+    },
+    "/workshops/{workshopId}/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/WorkerProfile" },
+      "description": "Job worker roster inside a workshop."
+    },
+    "/workshops/{workshopId}/garmentRates/{rateId}": {
+      "schema": { "$ref": "#/entities/GarmentRate" },
+      "description": "Piece-rate garment catalog inside a workshop."
+    },
+    "/workshops/{workshopId}/production/{entryId}": {
+      "schema": { "$ref": "#/entities/ProductionEntry" },
+      "description": "Daily stitching production entries."
+    },
+    "/workshops/{workshopId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Advances, deductions, and payout settlements."
+    }
+  }
+}

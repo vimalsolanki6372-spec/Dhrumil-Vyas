@@ -1,0 +1,496 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDateString(val) {
+      return val is string
+        && val.size() >= 10
+        && val.size() <= 16
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function workshopPath(workshopId) {
+      return /databases/$(database)/documents/workshops/$(workshopId);
+    }
+
+    function memberPath(workshopId, uid) {
+      return /databases/$(database)/documents/workshops/$(workshopId)/members/$(uid);
+    }
+
+    function hasWorkshop(workshopId) {
+      return exists(workshopPath(workshopId));
+    }
+
+    function isWorkshopOwner(workshopId) {
+      return isVerifiedUser()
+        && isValidId(workshopId)
+        && hasWorkshop(workshopId)
+        && get(workshopPath(workshopId)).data.ownerUid == request.auth.uid;
+    }
+
+    function hasActiveMember(workshopId) {
+      return isVerifiedUser()
+        && isValidId(workshopId)
+        && exists(memberPath(workshopId, request.auth.uid))
+        && get(memberPath(workshopId, request.auth.uid)).data.active == true;
+    }
+
+    function memberData(workshopId) {
+      return get(memberPath(workshopId, request.auth.uid)).data;
+    }
+
+    function isOwnerOrSupervisor(workshopId) {
+      return hasActiveMember(workshopId)
+        && memberData(workshopId).role in ['OWNER', 'SUPERVISOR'];
+    }
+
+    function isActiveWorker(workshopId) {
+      return hasActiveMember(workshopId)
+        && memberData(workshopId).role == 'WORKER';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (No existing()/diff() inside validators)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeWorkshopId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeWorkshopId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.displayName, 1, 100)
+        && data.activeWorkshopId is string && data.activeWorkshopId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkshop(data, workshopId) {
+      return data.keys().hasAll(['id', 'name', 'currencySymbol', 'ownerUid', 'ownerEmail', 'inviteCode', 'lastBackupIso', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'currencySymbol', 'ownerUid', 'ownerEmail', 'inviteCode', 'lastBackupIso', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == workshopId
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.currencySymbol, 1, 8)
+        && isValidId(data.ownerUid)
+        && isValidString(data.ownerEmail, 3, 200)
+        && isValidString(data.inviteCode, 6, 16)
+        && data.inviteCode.matches('^[A-Z0-9]+$')
+        && isValidString(data.lastBackupIso, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkshopInvite(data, inviteId) {
+      return data.keys().hasAll(['id', 'workshopId', 'workshopName', 'ownerUid', 'email', 'displayName', 'role', 'linkedWorkerId', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workshopId', 'workshopName', 'ownerUid', 'email', 'displayName', 'role', 'linkedWorkerId', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == inviteId
+        && isValidId(data.workshopId)
+        && isValidString(data.workshopName, 1, 100)
+        && isValidId(data.ownerUid)
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.displayName, 1, 100)
+        && data.role in ['SUPERVISOR', 'WORKER']
+        && data.linkedWorkerId is string && data.linkedWorkerId.size() <= 128
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkshopMember(data, workshopId, memberUid) {
+      return data.keys().hasAll(['uid', 'workshopId', 'email', 'displayName', 'role', 'linkedWorkerId', 'inviteId', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'workshopId', 'email', 'displayName', 'role', 'linkedWorkerId', 'inviteId', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == memberUid
+        && isValidId(data.workshopId)
+        && data.workshopId == workshopId
+        && isValidString(data.email, 3, 200)
+        && isValidString(data.displayName, 1, 100)
+        && data.role in ['OWNER', 'SUPERVISOR', 'WORKER']
+        && data.linkedWorkerId is string && data.linkedWorkerId.size() <= 128
+        && data.inviteId is string && data.inviteId.size() <= 128
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkerProfile(data, workshopId, workerId) {
+      return data.keys().hasAll(['id', 'workshopId', 'name', 'phone', 'skillCategory', 'email', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workshopId', 'name', 'phone', 'skillCategory', 'email', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == workerId
+        && isValidId(data.workshopId)
+        && data.workshopId == workshopId
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.phone, 0, 24)
+        && isValidString(data.skillCategory, 1, 60)
+        && isValidString(data.email, 0, 200)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGarmentRate(data, workshopId, rateId) {
+      return data.keys().hasAll(['id', 'workshopId', 'garmentName', 'operationLabel', 'ratePerPiece', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workshopId', 'garmentName', 'operationLabel', 'ratePerPiece', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == rateId
+        && isValidId(data.workshopId)
+        && data.workshopId == workshopId
+        && isValidString(data.garmentName, 1, 100)
+        && isValidString(data.operationLabel, 1, 80)
+        && data.ratePerPiece is number && data.ratePerPiece >= 0 && data.ratePerPiece <= 1000000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductionEntry(data, workshopId, entryId) {
+      return data.keys().hasAll(['id', 'workshopId', 'workerId', 'workerName', 'garmentRateId', 'garmentName', 'piecesCount', 'unitRate', 'totalAmount', 'batchNote', 'workDate', 'loggedByUid', 'loggedByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workshopId', 'workerId', 'workerName', 'garmentRateId', 'garmentName', 'piecesCount', 'unitRate', 'totalAmount', 'batchNote', 'workDate', 'loggedByUid', 'loggedByName', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == entryId
+        && isValidId(data.workshopId)
+        && data.workshopId == workshopId
+        && isValidId(data.workerId)
+        && isValidString(data.workerName, 1, 100)
+        && isValidId(data.garmentRateId)
+        && isValidString(data.garmentName, 1, 100)
+        && data.piecesCount is int && data.piecesCount >= 1 && data.piecesCount <= 100000
+        && data.unitRate is number && data.unitRate >= 0 && data.unitRate <= 1000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000
+        && isValidString(data.batchNote, 0, 200)
+        && isValidDateString(data.workDate)
+        && isValidId(data.loggedByUid)
+        && isValidString(data.loggedByName, 1, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentTransaction(data, workshopId, paymentId) {
+      return data.keys().hasAll(['id', 'workshopId', 'workerId', 'workerName', 'type', 'amount', 'paymentMethod', 'note', 'transactionDate', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workshopId', 'workerId', 'workerName', 'type', 'amount', 'paymentMethod', 'note', 'transactionDate', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == paymentId
+        && isValidId(data.workshopId)
+        && data.workshopId == workshopId
+        && isValidId(data.workerId)
+        && isValidString(data.workerName, 1, 100)
+        && data.type in ['ADVANCE', 'DEDUCTION', 'PAYOUT']
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.paymentMethod in ['CASH', 'UPI', 'BANK']
+        && isValidString(data.note, 0, 200)
+        && isValidDateString(data.transactionDate)
+        && isValidId(data.recordedByUid)
+        && isValidString(data.recordedByName, 1, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{uid}
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid;
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeWorkshopId', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /workshopInvites/{inviteId}
+    // -------------------------------------------------------------------------
+    match /workshopInvites/{inviteId} {
+      allow get: if isVerifiedUser()
+        && isValidId(inviteId)
+        && (existing().email == request.auth.token.email || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedUser()
+        && (existing().email == request.auth.token.email || existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidWorkshopInvite(incoming(), inviteId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isWorkshopOwner(incoming().workshopId);
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidWorkshopInvite(incoming(), inviteId)
+        && isWorkshopOwner(existing().workshopId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'linkedWorkerId', 'active', 'workshopName', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().workshopId == existing().workshopId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isWorkshopOwner(existing().workshopId);
+    }
+
+    // -------------------------------------------------------------------------
+    // /workshops/{workshopId}
+    // -------------------------------------------------------------------------
+    match /workshops/{workshopId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workshopId)
+        && (existing().ownerUid == request.auth.uid || hasActiveMember(workshopId));
+      allow list: if isVerifiedUser()
+        && existing().ownerUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(workshopId)
+        && isValidWorkshop(incoming(), workshopId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(workshopId)
+        && isValidWorkshop(incoming(), workshopId)
+        && existing().ownerUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'currencySymbol', 'inviteCode', 'lastBackupIso', 'updatedAt'])
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser()
+        && isValidId(workshopId)
+        && existing().ownerUid == request.auth.uid;
+
+      // -----------------------------------------------------------------------
+      // /workshops/{workshopId}/members/{memberUid}
+      // -----------------------------------------------------------------------
+      match /members/{memberUid} {
+        allow get: if isVerifiedUser()
+          && isValidId(workshopId)
+          && isValidId(memberUid)
+          && (request.auth.uid == memberUid || isWorkshopOwner(workshopId));
+        allow list: if isWorkshopOwner(workshopId);
+        allow create: if isVerifiedUser()
+          && isValidId(workshopId)
+          && isValidId(memberUid)
+          && isValidWorkshopMember(incoming(), workshopId, memberUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (
+              memberUid == request.auth.uid
+              && incoming().role == 'OWNER'
+              && incoming().active == true
+              && isWorkshopOwner(workshopId)
+            )
+            ||
+            (
+              memberUid == request.auth.uid
+              && incoming().email == request.auth.token.email
+              && isValidId(incoming().inviteId)
+              && exists(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId)).data.workshopId == workshopId
+              && get(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId)).data.active == true
+              && incoming().role == get(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId)).data.role
+              && incoming().linkedWorkerId == get(/databases/$(database)/documents/workshopInvites/$(incoming().inviteId)).data.linkedWorkerId
+              && incoming().active == true
+            )
+          );
+        allow update: if isWorkshopOwner(workshopId)
+          && isValidId(memberUid)
+          && isValidWorkshopMember(incoming(), workshopId, memberUid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'linkedWorkerId', 'active', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().workshopId == existing().workshopId
+          && incoming().email == existing().email
+          && incoming().inviteId == existing().inviteId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && !(memberUid == request.auth.uid && incoming().role != 'OWNER');
+        allow delete: if isWorkshopOwner(workshopId)
+          && isValidId(memberUid)
+          && memberUid != request.auth.uid;
+      }
+
+      // -----------------------------------------------------------------------
+      // /workshops/{workshopId}/workers/{workerId}
+      // -----------------------------------------------------------------------
+      match /workers/{workerId} {
+        allow get: if isValidId(workshopId)
+          && isValidId(workerId)
+          && (
+            isOwnerOrSupervisor(workshopId)
+            || (isActiveWorker(workshopId) && memberData(workshopId).linkedWorkerId == workerId)
+          );
+        allow list: if isValidId(workshopId) && isOwnerOrSupervisor(workshopId);
+        allow create: if isWorkshopOwner(workshopId)
+          && isValidId(workerId)
+          && isValidWorkerProfile(incoming(), workshopId, workerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isWorkshopOwner(workshopId)
+          && isValidId(workerId)
+          && isValidWorkerProfile(incoming(), workshopId, workerId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'skillCategory', 'email', 'active', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().workshopId == existing().workshopId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isWorkshopOwner(workshopId) && isValidId(workerId);
+      }
+
+      // -----------------------------------------------------------------------
+      // /workshops/{workshopId}/garmentRates/{rateId}
+      // -----------------------------------------------------------------------
+      match /garmentRates/{rateId} {
+        allow get: if isValidId(workshopId)
+          && isValidId(rateId)
+          && hasActiveMember(workshopId);
+        allow list: if isValidId(workshopId) && hasActiveMember(workshopId);
+        allow create: if isWorkshopOwner(workshopId)
+          && isValidId(rateId)
+          && isValidGarmentRate(incoming(), workshopId, rateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isWorkshopOwner(workshopId)
+          && isValidId(rateId)
+          && isValidGarmentRate(incoming(), workshopId, rateId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['garmentName', 'operationLabel', 'ratePerPiece', 'active', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().workshopId == existing().workshopId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isWorkshopOwner(workshopId) && isValidId(rateId);
+      }
+
+      // -----------------------------------------------------------------------
+      // /workshops/{workshopId}/production/{entryId}
+      // -----------------------------------------------------------------------
+      match /production/{entryId} {
+        allow get: if isValidId(workshopId)
+          && isValidId(entryId)
+          && (
+            isOwnerOrSupervisor(workshopId)
+            || (isActiveWorker(workshopId) && existing().workerId == memberData(workshopId).linkedWorkerId)
+          );
+        allow list: if isValidId(workshopId)
+          && (
+            isOwnerOrSupervisor(workshopId)
+            || (isActiveWorker(workshopId) && existing().workerId == memberData(workshopId).linkedWorkerId)
+          );
+        allow create: if isOwnerOrSupervisor(workshopId)
+          && isValidId(entryId)
+          && isValidProductionEntry(incoming(), workshopId, entryId)
+          && incoming().loggedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workshops/$(workshopId)/workers/$(incoming().workerId))
+          && exists(/databases/$(database)/documents/workshops/$(workshopId)/garmentRates/$(incoming().garmentRateId));
+        allow update: if isOwnerOrSupervisor(workshopId)
+          && isValidId(entryId)
+          && isValidProductionEntry(incoming(), workshopId, entryId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['piecesCount', 'totalAmount', 'batchNote', 'workDate', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().workshopId == existing().workshopId
+          && incoming().workerId == existing().workerId
+          && incoming().garmentRateId == existing().garmentRateId
+          && incoming().loggedByUid == existing().loggedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(workshopId)
+          && isValidId(entryId)
+          && (
+            isWorkshopOwner(workshopId)
+            || (isOwnerOrSupervisor(workshopId) && existing().loggedByUid == request.auth.uid)
+          );
+      }
+
+      // -----------------------------------------------------------------------
+      // /workshops/{workshopId}/payments/{paymentId}
+      // -----------------------------------------------------------------------
+      match /payments/{paymentId} {
+        allow get: if isValidId(workshopId)
+          && isValidId(paymentId)
+          && (
+            isOwnerOrSupervisor(workshopId)
+            || (isActiveWorker(workshopId) && existing().workerId == memberData(workshopId).linkedWorkerId)
+          );
+        allow list: if isValidId(workshopId)
+          && (
+            isOwnerOrSupervisor(workshopId)
+            || (isActiveWorker(workshopId) && existing().workerId == memberData(workshopId).linkedWorkerId)
+          );
+        allow create: if isWorkshopOwner(workshopId)
+          && isValidId(paymentId)
+          && isValidPaymentTransaction(incoming(), workshopId, paymentId)
+          && incoming().recordedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workshops/$(workshopId)/workers/$(incoming().workerId));
+        allow update: if isWorkshopOwner(workshopId)
+          && isValidId(paymentId)
+          && isValidPaymentTransaction(incoming(), workshopId, paymentId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'paymentMethod', 'note', 'transactionDate', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().workshopId == existing().workshopId
+          && incoming().workerId == existing().workerId
+          && incoming().type == existing().type
+          && incoming().recordedByUid == existing().recordedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if isWorkshopOwner(workshopId) && isValidId(paymentId);
+      }
+    }
+  }
+}

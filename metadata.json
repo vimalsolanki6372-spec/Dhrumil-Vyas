@@ -1,0 +1,6 @@
+{
+  "name": "StitchLedger",
+  "description": "Stitching workshop production, piece-rate ledger, advance and payout management with multi-user roles and Google Drive cloud backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
